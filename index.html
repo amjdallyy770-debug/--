@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>قصري الملكي - حجز القاعات</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div id="imageModal" class="modal">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <img class="modal-content" id="modalImg">
+        <div class="nav-btn prev" onclick="changeImage(-1)">&#10094;</div>
+        <div class="nav-btn next" onclick="changeImage(1)">&#10095;</div>
+    </div>
+
+    <header>
+        <nav>
+            <div class="logo">قصري الملكي</div>
+            <ul>
+                <li><a href="#">الرئيسية</a></li>
+                <li><a href="#halls">القاعات</a></li>
+                <li><a href="#book">احجز الآن</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <section class="hero">
+        <div class="hero-content">
+            <h1>ليلة العمر تبدأ من هنا</h1>
+            <p>اختر القاعة الأنسب لمناسبتك السعيدة واحجزها بلمسة زر.</p>
+        </div>
+    </section>
+
+    <section id="halls" class="halls-section">
+        <h2>قاعاتنا المتميزة</h2>
+        <div id="halls-container" class="halls-grid"></div>
+    </section>
+
+    <section id="book" class="booking-section">
+        <h2>تأكيد الحجز</h2>
+        <form class="booking-form">
+            <div class="form-group">
+                <label>الاسم الكامل:</label>
+                <input type="text" id="custName" placeholder="أدخل اسمك" required>
+            </div>
+            <div class="form-group">
+                <label>اختر القاعة:</label>
+                <select id="hallSelect"></select>
+            </div>
+            <div class="form-group">
+                <label>تاريخ المناسبة:</label>
+                <input type="date" id="eventDate" required>
+            </div>
+            <button type="submit" class="btn-submit">إرسال طلب الحجز</button>
+        </form>
+    </section>
+
+    <footer>
+        <p>جميع الحقوق محفوظة &copy; 2026 - نظام حجز القاعات</p>
+    </footer>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCM_gj8ah05aFJpA5KHOgtTiv1_WKBZ3TU",
+            authDomain: "amjd-c9da2.firebaseapp.com",
+            databaseURL: "https://amjd-c9da2-default-rtdb.firebaseio.com",
+            projectId: "amjd-c9da2",
+            storageBucket: "amjd-c9da2.firebasestorage.app",
+            messagingSenderId: "590197621933",
+            appId: "1:590197621933:web:4c2f13e7b41c3ca163b224"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let currentImages = [];
+        let currentIndex = 0;
+
+        database.ref('halls/').on('value', (snapshot) => {
+            const halls = snapshot.val();
+            const container = document.getElementById('halls-container');
+            const select = document.getElementById('hallSelect');
+            container.innerHTML = '';
+            select.innerHTML = '';
+
+            for (let id in halls) {
+                const hall = halls[id];
+                const imgs = Array.isArray(hall.images) ? hall.images : [hall.image || ''];
+                
+                container.innerHTML += `
+                    <div class="hall-card">
+                        <div class="image-wrapper" onclick='openGallery(${JSON.stringify(imgs)})'>
+                            <img src="${imgs[0]}" class="main-img" onerror="this.src='https://via.placeholder.com/300x200?text=Image+Error'">
+                            ${imgs.length > 1 ? `<span class="img-count">+${imgs.length - 1} صور</span>` : ''}
+                        </div>
+                        <div class="hall-info">
+                            <h3>${hall.name}</h3>
+                            <p>${hall.description || ''}</p>
+                            <button class="btn-gallery" onclick='openGallery(${JSON.stringify(imgs)})'>🖼️ عرض الصور</button>
+                            ${hall.video ? `<button class="btn-video" onclick="openSmartVideo('${hall.video}')">🎥 مشاهدة الفيديو</button>` : ''}
+                        </div>
+                    </div>`;
+                select.innerHTML += `<option value="${hall.name}">${hall.name}</option>`;
+            }
+        });
+
+        function openSmartVideo(url) {
+            if (url.includes("youtube.com") || url.includes("youtu.be")) {
+                window.open(url, '_blank');
+            } else {
+                const win = window.open("", "_blank");
+                win.document.write(`<html><body style="margin:0;background:black;display:flex;align-items:center;justify-content:center;">
+                    <video controls autoplay style="max-width:100%;max-height:100%;"><source src="${url}" type="video/mp4"></video>
+                </body></html>`);
+            }
+        }
+
+        function openGallery(images) {
+            currentImages = images.filter(u => u !== "");
+            if(currentImages.length === 0) return;
+            currentIndex = 0;
+            document.getElementById("imageModal").style.display = "block";
+            updateModalImage();
+        }
+
+        function updateModalImage() { document.getElementById("modalImg").src = currentImages[currentIndex]; }
+        function changeImage(n) {
+            currentIndex += n;
+            if (currentIndex >= currentImages.length) currentIndex = 0;
+            if (currentIndex < 0) currentIndex = currentImages.length - 1;
+            updateModalImage();
+        }
+        function closeModal() { document.getElementById("imageModal").style.display = "none"; }
+
+        document.querySelector('.booking-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            database.ref('bookings/').push({
+                customerName: document.getElementById('custName').value,
+                hallName: document.getElementById('hallSelect').value,
+                eventDate: document.getElementById('eventDate').value,
+                timestamp: Date.now()
+            }).then(() => { alert("تم إرسال طلب الحجز!"); e.target.reset(); });
+        });
+    </script>
+</body>
+</html>

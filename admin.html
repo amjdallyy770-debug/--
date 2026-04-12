@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>لوحة التحكم الشاملة - القاعات والحجوزات</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 20px; direction: rtl; text-align: right; }
+        .container { max-width: 1000px; margin: auto; }
+        .section { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        h2 { color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 10px; margin-bottom: 20px; }
+        
+        /* التنسيقات العامة للمدخلات */
+        input, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
+        button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        
+        .btn-save { background: #27ae60; color: white; width: 100%; font-size: 16px; margin-top: 10px; }
+        .btn-save:hover { background: #219150; }
+        
+        /* تنسيق الجداول */
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+        th, td { border: 1px solid #eee; padding: 15px; text-align: center; }
+        th { background: #3498db; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+
+        .btn-delete { background: #e74c3c; color: white; font-size: 12px; }
+        .btn-edit { background: #f1c40f; color: #333; font-size: 12px; margin-left: 5px; }
+        
+        .thumbnail { width: 60px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd; }
+        .status-badge { background: #dff9fb; color: #130f40; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="section">
+        <h2>🏗️ إضافة وتعديل القاعات</h2>
+        <input type="hidden" id="hallId">
+        <input type="text" id="hallName" placeholder="اسم القاعة (مثلاً: قاعة روزلين)">
+        <textarea id="hallDesc" rows="2" placeholder="وصف قصير للقاعة ومميزاتها"></textarea>
+        <input type="number" id="hallPrice" placeholder="السعر">
+        <input type="text" id="hallImages" placeholder="روابط الصور (ضع فاصلة , بين كل رابط)">
+        <input type="text" id="hallVideo" placeholder="رابط فيديو من يوتيوب (اختياري)">
+        <button id="mainBtn" class="btn-save" onclick="saveHall()">حفظ بيانات القاعة</button>
+        <button id="cancelBtn" style="display:none; background:#95a5a6; width:100%; margin-top:5px; color:white;" onclick="resetForm()">إلغاء التعديل</button>
+
+        <h3 style="margin-top:20px;">القاعات المتوفرة:</h3>
+        <div id="hallsList"></div>
+    </div>
+
+    <div class="section">
+        <h2>📅 طلبات الحجز المستلمة</h2>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>الزبون</th>
+                        <th>القاعة</th>
+                        <th>تاريخ المناسبة</th>
+                        <th>وقت الطلب</th>
+                        <th>إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody id="bookingsList">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyCM_gj8ah05aFJpA5KHOgtTiv1_WKBZ3TU",
+        authDomain: "amjd-c9da2.firebaseapp.com",
+        databaseURL: "https://amjd-c9da2-default-rtdb.firebaseio.com",
+        projectId: "amjd-c9da2",
+        storageBucket: "amjd-c9da2.firebasestorage.app",
+        messagingSenderId: "590197621933",
+        appId: "1:590197621933:web:4c2f13e7b41c3ca163b224"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // --- وظائف القاعات ---
+    function saveHall() {
+        const id = document.getElementById('hallId').value;
+        const imgs = document.getElementById('hallImages').value.split(',').map(s => s.trim()).filter(s => s !== "");
+        const hallData = {
+            name: document.getElementById('hallName').value,
+            description: document.getElementById('hallDesc').value,
+            price: document.getElementById('hallPrice').value,
+            images: imgs,
+            video: document.getElementById('hallVideo').value
+        };
+
+        if (id) {
+            database.ref('halls/' + id).update(hallData).then(() => { alert("تم التحديث!"); resetForm(); });
+        } else {
+            database.ref('halls/').push(hallData).then(() => { alert("تمت الإضافة!"); resetForm(); });
+        }
+    }
+
+    // جلب القاعات
+    database.ref('halls/').on('value', (snapshot) => {
+        const list = document.getElementById('hallsList');
+        list.innerHTML = '';
+        snapshot.forEach(child => {
+            const h = child.val();
+            list.innerHTML += `
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding:10px;">
+                    <span><b>${h.name}</b> (${h.price} ريال)</span>
+                    <div>
+                        <button class="btn-edit" onclick='editHall("${child.key}", ${JSON.stringify(h)})'>تعديل</button>
+                        <button class="btn-delete" onclick="deleteItem('halls/${child.key}')">حذف</button>
+                    </div>
+                </div>`;
+        });
+    });
+
+    // --- جلب وعرض طلبات الحجز (الجديد) ---
+    database.ref('bookings/').on('value', (snapshot) => {
+        const list = document.getElementById('bookingsList');
+        list.innerHTML = '';
+        if (!snapshot.exists()) {
+            list.innerHTML = '<tr><td colspan="5">لا توجد طلبات حجز حالياً</td></tr>';
+            return;
+        }
+        snapshot.forEach(child => {
+            const b = child.val();
+            const dateStr = b.timestamp ? new Date(b.timestamp).toLocaleString('ar-YE') : 'غير متوفر';
+            list.innerHTML += `
+                <tr>
+                    <td><b>${b.customerName}</b></td>
+                    <td>${b.hallName}</td>
+                    <td>${b.eventDate}</td>
+                    <td style="font-size:11px;">${dateStr}</td>
+                    <td>
+                        <button class="btn-delete" onclick="deleteItem('bookings/${child.key}')">حذف الطلب</button>
+                    </td>
+                </tr>`;
+        });
+    });
+
+    function deleteItem(path) {
+        if(confirm("هل أنت متأكد من حذف هذا العنصر؟")) {
+            database.ref(path).remove();
+        }
+    }
+
+    function editHall(id, data) {
+        document.getElementById('hallId').value = id;
+        document.getElementById('hallName').value = data.name;
+        document.getElementById('hallDesc').value = data.description || '';
+        document.getElementById('hallPrice').value = data.price;
+        document.getElementById('hallImages').value = data.images ? data.images.join(',') : '';
+        document.getElementById('hallVideo').value = data.video || '';
+        document.getElementById('mainBtn').innerText = "تحديث البيانات";
+        document.getElementById('cancelBtn').style.display = "block";
+    }
+
+    function resetForm() {
+        document.getElementById('hallId').value = '';
+        document.querySelectorAll('input, textarea').forEach(el => el.value = '');
+        document.getElementById('mainBtn').innerText = "حفظ بيانات القاعة";
+        document.getElementById('cancelBtn').style.display = "none";
+    }
+</script>
+</body>
+</html>
